@@ -30,6 +30,7 @@ import IsochronesIcon from '@/images/isochrones_icon_minimal_bw.svg?url';
 import MvtIcon from '@/images/mvt_icon_minimal_bw.svg?url';
 import OSMIcon from '@/images/osm_icon.png';
 import { ToolButton } from './parts/tool-button';
+import { LayoutGrid } from 'lucide-react';
 
 import { MapStyleControl } from './map-style-control';
 import { getInitialMapStyle, getCustomStyle, getMapStyleUrl } from './utils';
@@ -71,6 +72,8 @@ import {
   useReverseGeocodeIsochrones,
 } from '@/hooks/use-isochrones-queries';
 import { toast } from 'sonner';
+import { useDriverStore } from '@/stores/driver-store';
+import { StaticMapLayers } from './parts/static-map-layers';
 
 const { center, zoom: zoom_initial } = getInitialMapPosition();
 
@@ -96,6 +99,8 @@ export const MapComponent = () => {
   const toggleDirections = useCommonStore((state) => state.toggleDirections);
   const updateSettings = useCommonStore((state) => state.updateSettings);
   const setMapReady = useCommonStore((state) => state.setMapReady);
+  const isStaticMode = activeTab === 'analyzer';
+  const selectedDriver = useDriverStore((state) => state.selectedDriver);
   const { style } = useSearch({ from: '/$activeTab' });
   const [showInfoPopup, setShowInfoPopup] = useState(false);
   const [showContextPopup, setShowContextPopup] = useState(false);
@@ -511,6 +516,17 @@ export const MapComponent = () => {
     //panel change no longer rerun this
   }, [coordinates]);
 
+  // FlyTo selected driver position in static mode
+  useEffect(() => {
+    if (!isStaticMode || !selectedDriver || !mapRef.current) return;
+    mapRef.current.flyTo({
+      center: selectedDriver.coordinates as [number, number],
+      zoom: 14,
+      duration: 1200,
+      essential: true,
+    });
+  }, [isStaticMode, selectedDriver]);
+
   const handleMapTilesClick = useCallback(
     (event: maplibregl.MapLayerMouseEvent) => {
       if (!mapRef.current) return;
@@ -547,6 +563,9 @@ export const MapComponent = () => {
         handledLongPressRef.current = false;
         return;
       }
+
+      // ── Static Analyzer mode: native layer events in StaticMapLayers handle it ──
+      if (isStaticMode) return;
 
       if (showContextPopup) {
         setShowContextPopup(false);
@@ -612,6 +631,7 @@ export const MapComponent = () => {
       }, CLICK_DELAY_MS);
     },
     [
+      isStaticMode,
       getHeight,
       showInfoPopup,
       showContextPopup,
@@ -835,7 +855,9 @@ export const MapComponent = () => {
                 VALHALLA_ACCESS_RESTRICTIONS_PERMANENT_LAYER_ID,
                 VALHALLA_ACCESS_RESTRICTIONS_TIMED_LAYER_ID,
               ]
-            : ['routes-line', 'routes-hit-target']
+            : isStaticMode
+              ? ['static-hex-hit', 'static-driver-circles']
+              : ['routes-line', 'routes-hit-target']
         }
         mapStyle={resolvedMapStyle}
         style={{ width: '100%', height: '100vh' }}
@@ -853,10 +875,16 @@ export const MapComponent = () => {
           onStyleChange={handleStyleChange}
           onCustomStyleLoaded={handleCustomStyleLoaded}
         />
-        <RouteLines />
-        <HighlightSegment />
-        <IsochronePolygons />
-        <IsochroneLocations />
+        {isStaticMode ? (
+          <StaticMapLayers />
+        ) : (
+          <>
+            <RouteLines />
+            <HighlightSegment />
+            <IsochronePolygons />
+            <IsochroneLocations />
+          </>
+        )}
         {markers.map((marker) => (
           <Marker
             anchor="bottom"
@@ -1003,6 +1031,18 @@ export const MapComponent = () => {
           icon={<img src={MvtIcon} width={42} height={42} alt="Tiles" />}
           onClick={() => handleNavigateToTab('tiles')}
           data-testid="tab-tiles-button"
+        />
+        <ToolButton
+          title="Static Analyzer"
+          icon={
+            <LayoutGrid
+              className={`w-6 h-6 ${
+                isStaticMode ? 'text-indigo-400' : 'text-slate-300'
+              }`}
+            />
+          }
+          onClick={() => handleNavigateToTab('analyzer')}
+          data-testid="tab-analyzer-button"
         />
       </div>
     </>

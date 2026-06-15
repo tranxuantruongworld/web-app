@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { DirectionsControl } from './directions/directions';
 import { IsochronesControl } from './isochrones/isochrones';
+import { StaticAnalyzerPanel } from './driver-recommend/static-analyzer-panel';
 
 const TilesControl = lazy(() =>
   import('./tiles/tiles').then((module) => ({ default: module.TilesControl }))
@@ -37,6 +38,11 @@ const TAB_CONFIG = {
   tiles: {
     title: 'Tiles',
     description: 'View and manage map tiles',
+  },
+  analyzer: {
+    title: 'Static Analyzer',
+    description:
+      'Analyze driver dispatch recommendations using H3 hex network and batch optimization',
   },
 } as const;
 
@@ -121,6 +127,13 @@ export const RoutePlanner = () => {
               <TabsTrigger value="tiles" data-testid="tiles-tab-button">
                 Tiles
               </TabsTrigger>
+              <TabsTrigger
+                value="analyzer"
+                data-testid="analyzer-tab-button"
+                className="data-[state=active]:bg-indigo-600 data-[state=active]:text-white"
+              >
+                Analyzer
+              </TabsTrigger>
             </TabsList>
             <Button
               variant="ghost"
@@ -136,7 +149,7 @@ export const RoutePlanner = () => {
             </SheetDescription>
           </SheetHeader>
 
-          {activeTab !== 'tiles' && (
+          {activeTab !== 'tiles' && activeTab !== 'analyzer' && (
             <div className="px-2 mb-1">
               <ProfilePicker
                 loading={loading}
@@ -160,7 +173,14 @@ export const RoutePlanner = () => {
             </Suspense>
           </TabsContent>
 
-          {activeTab !== 'tiles' && (
+          <TabsContent
+            value="analyzer"
+            className="flex flex-col flex-1 overflow-hidden min-h-0 px-0"
+          >
+            <StaticAnalyzerPanel />
+          </TabsContent>
+
+          {activeTab !== 'tiles' && activeTab !== 'analyzer' && (
             <div className="flex p-2 text-sm">
               {isLoadingLastUpdate && (
                 <span className="text-muted-foreground">
