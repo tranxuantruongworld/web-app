@@ -7,6 +7,7 @@ import type { DriverData } from '@/data/static-dataset';
 import { useStaticDataLayers } from '@/hooks/use-static-data-layers';
 import { useActiveAlgorithm } from '@/hooks/use-active-algorithm';
 import { ArrowUp, MapPin } from 'lucide-react';
+import type { CoordinatedHexRecommendation } from '@/components/driver-recommend/algorithms/cmsr';
 
 interface HexPopupData {
   lng: number;
@@ -87,16 +88,35 @@ export function StaticMapLayers() {
   const routeEndpoints = useMemo(() => {
     if (!activeRecommendation) return null;
     const driver = activeRecommendation.driver;
-    const [tLat, tLng] = h3.cellToLatLng(activeRecommendation.targetHex.hex_id);
     const start = driver.coordinates as [number, number];
-    const end: [number, number] = [tLng, tLat];
+
+    const route = (activeRecommendation as CoordinatedHexRecommendation).route;
+
+    // The destination of the entire route is the last hex in the route if it exists,
+    // otherwise it defaults to the targetHex.
+    const endHexId =
+      route && route.length > 0
+        ? route[route.length - 1]!
+        : activeRecommendation.targetHex.hex_id;
+
+    const [eLat, eLng] = h3.cellToLatLng(endHexId);
+    const end: [number, number] = [eLng, eLat];
+
+    // Bearing target: if route exists and has at least one element,
+    // the driver should point towards the first step in the route.
+    let bearingTargetLng = eLng;
+    let bearingTargetLat = eLat;
+    if (route && route.length > 0) {
+      const [firstLat, firstLng] = h3.cellToLatLng(route[0]!);
+      bearingTargetLng = firstLng;
+      bearingTargetLat = firstLat;
+    }
 
     const [startLng, startLat] = start;
-    const [endLng, endLat] = end;
 
     const startLatRad = (startLat * Math.PI) / 180;
-    const endLatRad = (endLat * Math.PI) / 180;
-    const dLngRad = ((endLng - startLng) * Math.PI) / 180;
+    const endLatRad = (bearingTargetLat * Math.PI) / 180;
+    const dLngRad = ((bearingTargetLng - startLng) * Math.PI) / 180;
 
     const y = Math.sin(dLngRad) * Math.cos(endLatRad);
     const x =
@@ -106,10 +126,23 @@ export function StaticMapLayers() {
     const b = (Math.atan2(y, x) * 180) / Math.PI;
     const bearing = (b + 360) % 360;
 
+    // Calculate intermediate waypoints
+    const waypoints: { coordinates: [number, number]; label: string }[] = [];
+    if (route && route.length > 1) {
+      for (let i = 0; i < route.length - 1; i++) {
+        const [lat, lng] = h3.cellToLatLng(route[i]!);
+        waypoints.push({
+          coordinates: [lng, lat],
+          label: `${i + 1}`,
+        });
+      }
+    }
+
     return {
       start,
       end,
       bearing,
+      waypoints,
     };
   }, [activeRecommendation]);
 
@@ -373,6 +406,28 @@ export function StaticMapLayers() {
               </div>
             </div>
           </Marker>
+
+          {/* Waypoint Markers (Intermediate Hexes) */}
+          {routeEndpoints.waypoints?.map((wp, index) => (
+            <Marker
+              key={`wp-${index}`}
+              longitude={wp.coordinates[0]}
+              latitude={wp.coordinates[1]}
+              anchor="center"
+            >
+              <div className="relative flex items-center justify-center animate-fade-in">
+                {/* Subtle pulsing indicator ring */}
+                <span className="absolute inline-flex h-6 w-6 animate-pulse rounded-full bg-amber-400 opacity-40"></span>
+                {/* Waypoint circle container */}
+                <div
+                  className="relative flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white font-bold text-xs shadow-md border-2 border-white"
+                  title={`Điểm dừng ${wp.label}`}
+                >
+                  {wp.label}
+                </div>
+              </div>
+            </Marker>
+          ))}
 
           {/* End Point Marker (Target Hex) */}
           <Marker

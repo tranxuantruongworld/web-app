@@ -102,18 +102,28 @@ export function useStaticDataLayers(
   const routeGeoJson = useMemo<FeatureCollection<LineString> | null>(() => {
     if (!selectedDriver || !selectedRecommendation) return null;
 
-    const [targetLat, targetLng] = h3.cellToLatLng(
-      selectedRecommendation.targetHex.hex_id
-    );
+    const coords: [number, number][] = [
+      selectedDriver.coordinates as [number, number],
+    ];
+
+    const recWithRoute = selectedRecommendation as { route?: string[] };
+    if (recWithRoute.route && recWithRoute.route.length > 0) {
+      for (const hexId of recWithRoute.route) {
+        const [lat, lng] = h3.cellToLatLng(hexId);
+        coords.push([lng, lat]);
+      }
+    } else {
+      const [targetLat, targetLng] = h3.cellToLatLng(
+        selectedRecommendation.targetHex.hex_id
+      );
+      coords.push([targetLng, targetLat]);
+    }
 
     const feature: Feature<LineString> = {
       type: 'Feature',
       geometry: {
         type: 'LineString',
-        coordinates: [
-          selectedDriver.coordinates as [number, number],
-          [targetLng, targetLat],
-        ],
+        coordinates: coords,
       },
       properties: {
         driver_id: selectedDriver.driver_id,
