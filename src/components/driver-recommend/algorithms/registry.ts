@@ -14,11 +14,13 @@ import type { RecommendationAlgorithm } from './index';
 import { greedyScoreAlgorithm } from './greedy-score';
 import { demandGapAlgorithm } from './demand-gap';
 import { mcmfAlgorithm } from './mcmf-optimization';
+import { cmsrAlgorithm } from './cmsr';
 
 export const ALGORITHM_REGISTRY: RecommendationAlgorithm[] = [
   greedyScoreAlgorithm,
   demandGapAlgorithm,
   mcmfAlgorithm,
+  cmsrAlgorithm,
 ];
 
 export const DEFAULT_ALGORITHM_ID = greedyScoreAlgorithm.id;
