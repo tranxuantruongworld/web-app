@@ -1,11 +1,12 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { Source, Layer, Popup, useMap } from 'react-map-gl/maplibre';
+import { Source, Layer, Popup, Marker, useMap } from 'react-map-gl/maplibre';
 import type maplibregl from 'maplibre-gl';
 import * as h3 from 'h3-js';
 import { useDriverStore } from '@/stores/driver-store';
 import type { DriverData } from '@/data/static-dataset';
 import { useStaticDataLayers } from '@/hooks/use-static-data-layers';
 import { useActiveAlgorithm } from '@/hooks/use-active-algorithm';
+import { ArrowUp, MapPin } from 'lucide-react';
 
 interface HexPopupData {
   lng: number;
@@ -81,32 +82,34 @@ export function StaticMapLayers() {
   }, [activeRecommendation]);
 
   /**
-   * GeoJSON for start (driver) and end (target hex centroid) endpoint markers.
+   * Start and End coordinates + bearing.
    */
-  const endpointsGeoJson = useMemo(() => {
+  const routeEndpoints = useMemo(() => {
     if (!activeRecommendation) return null;
     const driver = activeRecommendation.driver;
     const [tLat, tLng] = h3.cellToLatLng(activeRecommendation.targetHex.hex_id);
+    const start = driver.coordinates as [number, number];
+    const end: [number, number] = [tLng, tLat];
+
+    const [startLng, startLat] = start;
+    const [endLng, endLat] = end;
+
+    const startLatRad = (startLat * Math.PI) / 180;
+    const endLatRad = (endLat * Math.PI) / 180;
+    const dLngRad = ((endLng - startLng) * Math.PI) / 180;
+
+    const y = Math.sin(dLngRad) * Math.cos(endLatRad);
+    const x =
+      Math.cos(startLatRad) * Math.sin(endLatRad) -
+      Math.sin(startLatRad) * Math.cos(endLatRad) * Math.cos(dLngRad);
+
+    const b = (Math.atan2(y, x) * 180) / Math.PI;
+    const bearing = (b + 360) % 360;
+
     return {
-      type: 'FeatureCollection' as const,
-      features: [
-        {
-          type: 'Feature' as const,
-          geometry: {
-            type: 'Point' as const,
-            coordinates: driver.coordinates as [number, number],
-          },
-          properties: { kind: 'start' },
-        },
-        {
-          type: 'Feature' as const,
-          geometry: {
-            type: 'Point' as const,
-            coordinates: [tLng, tLat],
-          },
-          properties: { kind: 'end' },
-        },
-      ],
+      start,
+      end,
+      bearing,
     };
   }, [activeRecommendation]);
 
@@ -316,10 +319,21 @@ export function StaticMapLayers() {
             type="line"
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
-              'line-color': '#f97316',
-              'line-width': 10,
-              'line-opacity': 0.15,
-              'line-blur': 6,
+              'line-color': '#06b6d4', // Cyan glow
+              'line-width': 12,
+              'line-opacity': 0.25,
+              'line-blur': 5,
+            }}
+          />
+          {/* White outline background to pop on all maps */}
+          <Layer
+            id="static-route-bg"
+            type="line"
+            layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            paint={{
+              'line-color': '#ffffff',
+              'line-width': 5.5,
+              'line-opacity': 0.9,
             }}
           />
           {/* Dashed main line */}
@@ -328,52 +342,57 @@ export function StaticMapLayers() {
             type="line"
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
-              'line-color': '#f97316',
-              'line-width': 3,
-              'line-dasharray': [4, 2],
-              'line-opacity': 0.95,
+              'line-color': '#0ea5e9', // Sky blue main line
+              'line-width': 3.5,
+              'line-dasharray': [3, 2],
+              'line-opacity': 1.0,
             }}
           />
         </Source>
       )}
 
       {/* ── Start / End endpoint markers ── */}
-      {endpointsGeoJson && (
-        <Source id="static-endpoints" type="geojson" data={endpointsGeoJson}>
-          {/* Outer ring */}
-          <Layer
-            id="static-endpoint-outer"
-            type="circle"
-            paint={{
-              'circle-radius': ['case', ['==', ['get', 'kind'], 'end'], 14, 10],
-              'circle-color': [
-                'case',
-                ['==', ['get', 'kind'], 'end'],
-                '#f97316',
-                '#10b981',
-              ],
-              'circle-opacity': 0.2,
-              'circle-stroke-width': 0,
-            }}
-          />
-          {/* Inner dot */}
-          <Layer
-            id="static-endpoint-inner"
-            type="circle"
-            paint={{
-              'circle-radius': ['case', ['==', ['get', 'kind'], 'end'], 6, 5],
-              'circle-color': [
-                'case',
-                ['==', ['get', 'kind'], 'end'],
-                '#f97316',
-                '#10b981',
-              ],
-              'circle-stroke-color': '#ffffff',
-              'circle-stroke-width': 2,
-              'circle-opacity': 1,
-            }}
-          />
-        </Source>
+      {routeEndpoints && (
+        <>
+          {/* Start Point Marker (Driver) */}
+          <Marker
+            longitude={routeEndpoints.start[0]}
+            latitude={routeEndpoints.start[1]}
+            anchor="center"
+          >
+            <div className="relative flex items-center justify-center">
+              {/* Outer pulsing ring */}
+              <span className="absolute inline-flex h-8 w-8 animate-ping rounded-full bg-cyan-400 opacity-40"></span>
+              {/* Circle container */}
+              <div
+                className="relative flex h-7 w-7 items-center justify-center rounded-full bg-cyan-500 text-white shadow-md border-2 border-white transition-transform duration-200"
+                style={{ transform: `rotate(${routeEndpoints.bearing}deg)` }}
+                title="Điểm đầu (Tài xế)"
+              >
+                <ArrowUp className="w-4 h-4 fill-white stroke-[2.5]" />
+              </div>
+            </div>
+          </Marker>
+
+          {/* End Point Marker (Target Hex) */}
+          <Marker
+            longitude={routeEndpoints.end[0]}
+            latitude={routeEndpoints.end[1]}
+            anchor="center"
+          >
+            <div className="relative flex items-center justify-center">
+              {/* Pulsing indicator ring */}
+              <span className="absolute inline-flex h-8 w-8 animate-ping rounded-full bg-rose-400 opacity-55"></span>
+              {/* Destination Pin */}
+              <div
+                className="relative flex h-7 w-7 items-center justify-center rounded-full bg-rose-500 text-white shadow-lg border-2 border-white"
+                title="Điểm cuối (Hex được đề xuất)"
+              >
+                <MapPin className="w-4 h-4 fill-rose-100 text-rose-600 stroke-[2.5]" />
+              </div>
+            </div>
+          </Marker>
+        </>
       )}
 
       {/* ── Hex Info Popup ── */}
