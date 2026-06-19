@@ -150,6 +150,7 @@ interface SimulationState {
   randomSeed: number;
   config: SimulationConfig;
   activePreset: PresetName;
+  selectedDriverId: string | null;
 }
 
 interface SimulationActions {
@@ -165,6 +166,7 @@ interface SimulationActions {
   runABTestSimulation: (ticks?: number) => void;
   updateConfig: (updater: Partial<SimulationConfig>) => void;
   loadPreset: (name: PresetName) => void;
+  setSelectedDriverId: (id: string | null) => void;
 }
 
 type SimulationStore = SimulationState & SimulationActions;
@@ -461,9 +463,10 @@ function performSimulationStep(state: SimulationStore) {
         // Control drift behavior
         const isControl = !state.isABTestMode || driver.cohort === 'CONTROL';
         if (isControl && seededRandom(state) < cfg.controlDriftProbability) {
+          const activeHexIds = new Set(state.hexes.map((h) => h.hex_id));
           const neighbors = h3
             .gridDisk(driver.current_hex, 1)
-            .filter((h) => h !== driver.current_hex);
+            .filter((h) => h !== driver.current_hex && activeHexIds.has(h));
           if (neighbors.length > 0) {
             const randomNeighbor =
               neighbors[Math.floor(seededRandom(state) * neighbors.length)]!;
@@ -518,6 +521,7 @@ export const useSimulationStore = create<SimulationStore>()(
       randomSeed: 42,
       config: { ...SIMULATION_PRESETS.normal },
       activePreset: 'normal',
+      selectedDriverId: null,
 
       // Actions
       initSimulation: () =>
@@ -543,6 +547,7 @@ export const useSimulationStore = create<SimulationStore>()(
             state.totalOrdersCancelled = 0;
             state.abTestSummary = null;
             state.randomSeed = 42;
+            state.selectedDriverId = null;
           },
           undefined,
           'initSimulation'
@@ -677,6 +682,7 @@ export const useSimulationStore = create<SimulationStore>()(
             state.dispatchAlgorithmId = 'batch-greedy';
             state.orderGeneratorId = DEFAULT_ORDER_GENERATOR_ID;
             state.randomSeed = 42;
+            state.selectedDriverId = null;
 
             // Khi chạy nhanh A/B Test, thiết lập cấu hình tải trọng cao để kiểm nghiệm thuật toán rõ rệt
             state.config.orderRate = 5.0;
@@ -720,6 +726,15 @@ export const useSimulationStore = create<SimulationStore>()(
           },
           undefined,
           'loadPreset'
+        ),
+
+      setSelectedDriverId: (id) =>
+        set(
+          (state) => {
+            state.selectedDriverId = id;
+          },
+          undefined,
+          'setSelectedDriverId'
         ),
     }))
   )

@@ -3,7 +3,10 @@ import { Source, Layer, Popup, Marker, useMap } from 'react-map-gl/maplibre';
 import type maplibregl from 'maplibre-gl';
 import * as h3 from 'h3-js';
 import { useSimulationStore } from '@/stores/simulation-store';
-import { ArrowUp, MapPin } from 'lucide-react';
+import { ArrowUp, MapPin, X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { Button } from '@/components/ui/button';
 
 interface HexPopupData {
   lng: number;
@@ -29,7 +32,12 @@ export function SimulationMapLayers() {
   const orders = useSimulationStore((state) => state.orders);
   const isABTestMode = useSimulationStore((state) => state.isABTestMode);
 
-  const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
+  const selectedDriverId = useSimulationStore(
+    (state) => state.selectedDriverId
+  );
+  const setSelectedDriverId = useSimulationStore(
+    (state) => state.setSelectedDriverId
+  );
   const [hexPopup, setHexPopup] = useState<HexPopupData | null>(null);
 
   const selectedDriver = useMemo(() => {
@@ -62,28 +70,43 @@ export function SimulationMapLayers() {
 
   // GeoJSON for Drivers
   const driversGeoJson = useMemo(() => {
-    const features = drivers.map((driver) => ({
-      type: 'Feature' as const,
-      geometry: { type: 'Point' as const, coordinates: driver.coordinates },
-      properties: {
-        driver_id: driver.driver_id,
-        name: driver.name,
-        vehicle_type: driver.vehicle_type,
-        current_hex: driver.current_hex,
-        idle_duration: driver.idle_duration,
-        status: driver.status,
-        cohort: driver.cohort || 'CONTROL',
-        l10m_order: driver.l10m_order,
-      },
-    }));
+    const features = drivers.map((driver) => {
+      const detailedStatus = (() => {
+        if (driver.status === 'OFFLINE') return 'OFFLINE';
+        if (driver.status === 'IN_TRIP') return 'IN_TRIP';
+        if (driver.status === 'ONLINE') {
+          if (driver.active_rec_hex_id) return 'REPOSITIONING';
+          const isTreatment = !isABTestMode || driver.cohort === 'TREATMENT';
+          return isTreatment ? 'RECOMMEND' : 'ONLINE';
+        }
+        return 'OFFLINE';
+      })();
+
+      return {
+        type: 'Feature' as const,
+        geometry: { type: 'Point' as const, coordinates: driver.coordinates },
+        properties: {
+          driver_id: driver.driver_id,
+          name: driver.name,
+          vehicle_type: driver.vehicle_type,
+          current_hex: driver.current_hex,
+          idle_duration: driver.idle_duration,
+          status: driver.status,
+          cohort: driver.cohort || 'CONTROL',
+          l10m_order: driver.l10m_order,
+          detailed_status: detailedStatus,
+        },
+      };
+    });
     return { type: 'FeatureCollection' as const, features };
-  }, [drivers]);
+  }, [drivers, isABTestMode]);
 
   // GeoJSON for selected driver path / destination
   const routeGeoJson = useMemo(() => {
     if (!selectedDriver) return null;
 
     const coords: [number, number][] = [selectedDriver.coordinates];
+    let pathType = 'UNKNOWN';
 
     if (selectedDriver.status === 'IN_TRIP' && selectedDriver.active_order_id) {
       const order = orders.find(
@@ -93,13 +116,16 @@ export function SimulationMapLayers() {
         if (!selectedDriver.passenger_picked_up) {
           // Path to passenger pickup point
           coords.push(order.origin_coords);
+          pathType = 'PICKING_UP';
         } else {
           // Path carrying passenger to destination
           coords.push(order.dest_coords);
+          pathType = 'DELIVERING';
         }
       }
     } else if (selectedDriver.active_rec_hex_id) {
       // Reposition route
+      pathType = 'REPOSITIONING';
       if (selectedDriver.route && selectedDriver.route.length > 0) {
         selectedDriver.route.forEach((hexId) => {
           const [lat, lng] = h3.cellToLatLng(hexId);
@@ -119,7 +145,10 @@ export function SimulationMapLayers() {
         {
           type: 'Feature' as const,
           geometry: { type: 'LineString' as const, coordinates: coords },
-          properties: { driver_id: selectedDriver.driver_id },
+          properties: {
+            driver_id: selectedDriver.driver_id,
+            path_type: pathType,
+          },
         },
       ],
     };
@@ -132,17 +161,23 @@ export function SimulationMapLayers() {
     const start = selectedDriver.coordinates;
     let end: [number, number] | null = null;
     const waypoints: { coordinates: [number, number]; label: string }[] = [];
+    let pathType = 'UNKNOWN';
 
     if (selectedDriver.status === 'IN_TRIP' && selectedDriver.active_order_id) {
       const order = orders.find(
         (o) => o.order_id === selectedDriver.active_order_id
       );
       if (order) {
-        end = !selectedDriver.passenger_picked_up
-          ? order.origin_coords
-          : order.dest_coords;
+        if (!selectedDriver.passenger_picked_up) {
+          end = order.origin_coords;
+          pathType = 'PICKING_UP';
+        } else {
+          end = order.dest_coords;
+          pathType = 'DELIVERING';
+        }
       }
     } else if (selectedDriver.active_rec_hex_id) {
+      pathType = 'REPOSITIONING';
       const route = selectedDriver.route || [];
       const endHexId =
         route.length > 0
@@ -180,7 +215,7 @@ export function SimulationMapLayers() {
     const b = (Math.atan2(y, x) * 180) / Math.PI;
     const bearing = (b + 360) % 360;
 
-    return { start, end, bearing, waypoints };
+    return { start, end, bearing, waypoints, pathType };
   }, [selectedDriver, orders]);
 
   const handleHexClick = useCallback((event: maplibregl.MapLayerMouseEvent) => {
@@ -214,12 +249,12 @@ export function SimulationMapLayers() {
       if (!feature) return;
 
       const props = feature.properties as { driver_id: string };
-      setSelectedDriverId((prev) =>
-        prev === props.driver_id ? null : props.driver_id
+      setSelectedDriverId(
+        selectedDriverId === props.driver_id ? null : props.driver_id
       );
       setHexPopup(null);
     },
-    []
+    [selectedDriverId, setSelectedDriverId]
   );
 
   // Setup click listeners
@@ -254,41 +289,22 @@ export function SimulationMapLayers() {
 
   // Visual Map Encoding paint configurations
   const driverCircleColors = useMemo(() => {
-    if (isABTestMode) {
-      return [
-        'case',
-        // Cohort is TREATMENT
-        ['==', ['get', 'cohort'], 'TREATMENT'],
-        [
-          'case',
-          ['==', ['get', 'status'], 'ONLINE'],
-          '#8b5cf6', // Violet
-          ['==', ['get', 'status'], 'IN_TRIP'],
-          '#4f46e5', // Indigo
-          '#64748b',
-        ],
-        // Cohort is CONTROL (or other)
-        [
-          'case',
-          ['==', ['get', 'status'], 'ONLINE'],
-          '#22c55e', // Green
-          ['==', ['get', 'status'], 'IN_TRIP'],
-          '#3b82f6', // Blue
-          '#64748b',
-        ],
-      ] as maplibregl.ExpressionSpecification;
-    } else {
-      return [
-        'match',
-        ['get', 'status'],
-        'ONLINE',
-        '#10b981', // Green
-        'IN_TRIP',
-        '#3b82f6', // Blue
-        '#64748b', // Slate
-      ] as maplibregl.ExpressionSpecification;
-    }
-  }, [isABTestMode]);
+    return [
+      'match',
+      ['get', 'detailed_status'],
+      'ONLINE',
+      '#10b981', // Green (Trực tuyến)
+      'RECOMMEND',
+      '#f59e0b', // Amber (Đủ điều kiện gợi ý)
+      'REPOSITIONING',
+      '#8b5cf6', // Purple (Di chuyển định vị)
+      'IN_TRIP',
+      '#2563eb', // Blue (Trong chuyến đi)
+      'OFFLINE',
+      '#64748b', // Slate (Ngoại tuyến)
+      '#cbd5e1', // default fallback
+    ] as maplibregl.ExpressionSpecification;
+  }, []);
 
   return (
     <>
@@ -343,38 +359,23 @@ export function SimulationMapLayers() {
             'circle-radius': [
               'case',
               ['==', ['get', 'driver_id'], selectedDriverId ?? ''],
-              10,
-              7,
+              11,
+              7.5,
             ],
             'circle-stroke-color': [
               'case',
               ['==', ['get', 'driver_id'], selectedDriverId ?? ''],
               '#ffffff',
-              '#0f172a',
+              ['==', ['get', 'cohort'], 'TREATMENT'],
+              '#ec4899', // Treatment outline (Rose Pink)
+              '#0f172a', // Control outline (Dark Slate)
             ],
             'circle-stroke-width': [
               'case',
               ['==', ['get', 'driver_id'], selectedDriverId ?? ''],
-              3,
-              1.5,
+              3.5,
+              2,
             ],
-          }}
-        />
-        {/* l10m_order label above driver circles */}
-        <Layer
-          id="sim-driver-l10m-label"
-          type="symbol"
-          layout={{
-            'text-field': ['to-string', ['get', 'l10m_order']],
-            'text-size': 9,
-            'text-offset': [0, -1.4],
-            'text-anchor': 'bottom',
-            'text-allow-overlap': true,
-          }}
-          paint={{
-            'text-color': '#ffffff',
-            'text-halo-color': '#0f172a',
-            'text-halo-width': 1,
           }}
         />
       </Source>
@@ -387,10 +388,19 @@ export function SimulationMapLayers() {
             type="line"
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
-              'line-color':
-                selectedDriver?.status === 'IN_TRIP' ? '#fb923c' : '#8b5cf6', // orange for trips, purple for cruise
-              'line-width': 8,
-              'line-opacity': 0.2,
+              'line-color': [
+                'match',
+                ['get', 'path_type'],
+                'REPOSITIONING',
+                '#d8b4fe', // Purple glow
+                'PICKING_UP',
+                '#ffedd5', // Orange glow
+                'DELIVERING',
+                '#dbeafe', // Blue glow
+                '#cbd5e1', // default fallback
+              ],
+              'line-width': 10,
+              'line-opacity': 0.35,
               'line-blur': 4,
             }}
           />
@@ -399,9 +409,18 @@ export function SimulationMapLayers() {
             type="line"
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
             paint={{
-              'line-color':
-                selectedDriver?.status === 'IN_TRIP' ? '#f97316' : '#a78bfa',
-              'line-width': 2.5,
+              'line-color': [
+                'match',
+                ['get', 'path_type'],
+                'REPOSITIONING',
+                '#8b5cf6', // Violet main line
+                'PICKING_UP',
+                '#f97316', // Orange main line
+                'DELIVERING',
+                '#2563eb', // Blue main line
+                '#64748b', // default fallback
+              ],
+              'line-width': 3.5,
               'line-dasharray': [3, 2],
             }}
           />
@@ -448,12 +467,69 @@ export function SimulationMapLayers() {
             latitude={routeEndpoints.end[1]}
             anchor="center"
           >
-            <div className="relative flex items-center justify-center">
-              <span className="absolute inline-flex h-8 w-8 animate-ping rounded-full bg-rose-400 opacity-40"></span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-500 text-white shadow-lg border-2 border-white">
-                <MapPin className="w-4 h-4 fill-rose-100 text-rose-600 stroke-[2.5]" />
-              </div>
-            </div>
+            {(() => {
+              const markerStyles = (() => {
+                if (routeEndpoints.pathType === 'REPOSITIONING') {
+                  return {
+                    glowColor: 'bg-violet-400',
+                    pinBg: 'bg-violet-600',
+                    iconColor: 'text-violet-600 fill-violet-100',
+                    label: 'Vùng gợi ý nhận đơn (Định vị)',
+                    badgeBg: 'bg-violet-600/95 text-white border-violet-400',
+                  };
+                }
+                if (routeEndpoints.pathType === 'PICKING_UP') {
+                  return {
+                    glowColor: 'bg-orange-400',
+                    pinBg: 'bg-orange-600',
+                    iconColor: 'text-orange-600 fill-orange-100',
+                    label: 'Điểm đón khách (Lấy hàng)',
+                    badgeBg: 'bg-orange-600/95 text-white border-orange-400',
+                  };
+                }
+                if (routeEndpoints.pathType === 'DELIVERING') {
+                  return {
+                    glowColor: 'bg-blue-400',
+                    pinBg: 'bg-blue-600',
+                    iconColor: 'text-blue-600 fill-blue-100',
+                    label: 'Điểm trả khách (Giao hàng)',
+                    badgeBg: 'bg-blue-600/95 text-white border-blue-400',
+                  };
+                }
+                return {
+                  glowColor: 'bg-rose-400',
+                  pinBg: 'bg-rose-600',
+                  iconColor: 'text-rose-600 fill-rose-100',
+                  label: 'Điểm đến',
+                  badgeBg: 'bg-rose-600/95 text-white border-rose-400',
+                };
+              })();
+
+              return (
+                <div className="relative flex flex-col items-center select-none pointer-events-none group">
+                  {/* Floating label above pin */}
+                  <div
+                    className={`absolute bottom-9 px-2 py-1 rounded shadow-lg border text-[10px] font-bold whitespace-nowrap backdrop-blur-sm transition-all duration-300 ${markerStyles.badgeBg}`}
+                  >
+                    {markerStyles.label}
+                  </div>
+
+                  {/* Target Pin */}
+                  <div className="relative flex items-center justify-center">
+                    <span
+                      className={`absolute inline-flex h-8 w-8 animate-ping rounded-full opacity-40 ${markerStyles.glowColor}`}
+                    ></span>
+                    <div
+                      className={`flex h-7 w-7 items-center justify-center rounded-full text-white shadow-lg border-2 border-white ${markerStyles.pinBg}`}
+                    >
+                      <MapPin
+                        className={`w-4 h-4 stroke-[2.5] ${markerStyles.iconColor}`}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </Marker>
         </>
       )}
@@ -500,6 +576,166 @@ export function SimulationMapLayers() {
           </div>
         </Popup>
       )}
+
+      {/* Floating HUD for Selected Driver / Thông tin xe đang chọn */}
+      {selectedDriver && (
+        <div className="absolute bottom-[310px] left-[420px] z-10 bg-card/90 backdrop-blur-md p-4 rounded-xl border border-border shadow-xl text-xs space-y-3 w-64 pointer-events-auto select-none">
+          <div className="flex items-center justify-between border-b border-border/50 pb-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-semibold text-foreground truncate">
+                {selectedDriver.name}
+              </span>
+              <span className="text-[10px] text-muted-foreground shrink-0">
+                ({selectedDriver.driver_id})
+              </span>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-5 w-5 p-0 text-muted-foreground hover:text-foreground shrink-0"
+              onClick={() => setSelectedDriverId(null)}
+            >
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground text-[11px]">
+                Hành vi hiện tại:
+              </span>
+              {(() => {
+                if (selectedDriver.status === 'IN_TRIP') {
+                  return selectedDriver.passenger_picked_up ? (
+                    <Badge className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900 text-[10px] font-medium px-1.5 py-0">
+                      Chở khách
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-900 text-[10px] font-medium px-1.5 py-0">
+                      Đón khách
+                    </Badge>
+                  );
+                }
+                return selectedDriver.active_rec_hex_id ? (
+                  <Badge className="bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-900 text-[10px] font-medium px-1.5 py-0">
+                    Định vị lại
+                  </Badge>
+                ) : (
+                  <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900 text-[10px] font-medium px-1.5 py-0">
+                    Đang rảnh
+                  </Badge>
+                );
+              })()}
+            </div>
+
+            <div className="text-[11px] leading-relaxed text-muted-foreground">
+              {(() => {
+                if (selectedDriver.status === 'IN_TRIP') {
+                  if (!selectedDriver.passenger_picked_up) {
+                    return (
+                      <p>
+                        Xe đang di chuyển dọc tuyến đường nét đứt màu{' '}
+                        <span className="text-orange-500 font-semibold">
+                          Cam
+                        </span>{' '}
+                        để **đến điểm đón khách (lấy hàng)**. Khi tới nơi nhận,
+                        trạng thái sẽ đổi sang chở khách.
+                      </p>
+                    );
+                  } else {
+                    return (
+                      <p>
+                        Xe đang di chuyển dọc tuyến đường nét đứt màu{' '}
+                        <span className="text-blue-500 font-semibold">
+                          Xanh dương
+                        </span>{' '}
+                        để **chở khách đến điểm trả khách (giao hàng)**.
+                      </p>
+                    );
+                  }
+                }
+                if (selectedDriver.active_rec_hex_id) {
+                  return (
+                    <p>
+                      Xe đang di chuyển dọc tuyến đường nét đứt màu{' '}
+                      <span className="text-violet-500 font-semibold">Tím</span>{' '}
+                      theo **gợi ý điều phối thông minh** (di chuyển tới khu vực
+                      tiềm năng có mật độ đơn cao để chờ đón khách).
+                    </p>
+                  );
+                }
+                return (
+                  <p>
+                    Xe đang trực tuyến (Online) ở chế độ **đứng rảnh** tại chỗ
+                    để chờ hệ thống tự động phân bổ đơn hàng mới.
+                  </p>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Legend / Chú giải trạng thái tài xế */}
+      <div className="absolute bottom-6 left-[420px] z-10 bg-card/90 backdrop-blur-md p-4 rounded-xl border border-border shadow-xl text-xs space-y-3 w-64 pointer-events-auto select-none">
+        <div className="flex items-center justify-between">
+          <h4 className="font-semibold text-foreground">Trạng thái tài xế</h4>
+          <Badge
+            variant="outline"
+            className="text-[9px] px-1.5 py-0 font-normal"
+          >
+            Mô phỏng
+          </Badge>
+        </div>
+        <div className="space-y-2 text-muted-foreground">
+          <div className="flex items-center gap-2.5">
+            <span className="w-3 h-3 rounded-full bg-[#10b981] border border-slate-900/50"></span>
+            <span className="text-foreground text-[11px] font-medium">
+              Trực tuyến (Chờ đơn)
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="w-3 h-3 rounded-full bg-[#f59e0b] border border-slate-900/50"></span>
+            <span className="text-foreground text-[11px] font-medium">
+              Đủ ĐK gợi ý (Recommend)
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="w-3 h-3 rounded-full bg-[#8b5cf6] border border-slate-900/50"></span>
+            <span className="text-foreground text-[11px] font-medium">
+              Di chuyển định vị lại
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="w-3 h-3 rounded-full bg-[#2563eb] border border-slate-900/50"></span>
+            <span className="text-foreground text-[11px] font-medium">
+              Đang thực hiện chuyến đi
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="w-3 h-3 rounded-full bg-[#64748b] border border-slate-900/50"></span>
+            <span className="text-foreground text-[11px] font-medium">
+              Ngoại tuyến (Offline)
+            </span>
+          </div>
+        </div>
+        <Separator className="bg-border/60" />
+        <div className="space-y-1.5">
+          <h5 className="font-semibold text-foreground text-[9px] uppercase tracking-wider">
+            Viền hiển thị phân nhóm
+          </h5>
+          <div className="grid grid-cols-2 gap-2 mt-1">
+            <div className="flex items-center gap-1.5 text-[10px]">
+              <span className="w-2.5 h-2.5 rounded-full bg-slate-500/20 border border-[#0f172a] border-2"></span>
+              <span className="font-medium">Ctrl (Đối chứng)</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px]">
+              <span className="w-2.5 h-2.5 rounded-full bg-slate-500/20 border border-[#ec4899] border-2"></span>
+              <span className="font-medium">Trmt (Nhận gợi ý)</span>
+            </div>
+          </div>
+        </div>
+      </div>
     </>
   );
 }
