@@ -30,7 +30,7 @@ import IsochronesIcon from '@/images/isochrones_icon_minimal_bw.svg?url';
 import MvtIcon from '@/images/mvt_icon_minimal_bw.svg?url';
 import OSMIcon from '@/images/osm_icon.png';
 import { ToolButton } from './parts/tool-button';
-import { LayoutGrid } from 'lucide-react';
+import { LayoutGrid, Play } from 'lucide-react';
 
 import { MapStyleControl } from './map-style-control';
 import { getInitialMapStyle, getCustomStyle, getMapStyleUrl } from './utils';
@@ -74,6 +74,7 @@ import {
 import { toast } from 'sonner';
 import { useDriverStore } from '@/stores/driver-store';
 import { StaticMapLayers } from './parts/static-map-layers';
+import { SimulationMapLayers } from './parts/simulation-map-layers';
 
 const { center, zoom: zoom_initial } = getInitialMapPosition();
 
@@ -100,6 +101,7 @@ export const MapComponent = () => {
   const updateSettings = useCommonStore((state) => state.updateSettings);
   const setMapReady = useCommonStore((state) => state.setMapReady);
   const isStaticMode = activeTab === 'analyzer';
+  const isSimulationMode = activeTab === 'simulation';
   const selectedDriver = useDriverStore((state) => state.selectedDriver);
   const { style } = useSearch({ from: '/$activeTab' });
   const [showInfoPopup, setShowInfoPopup] = useState(false);
@@ -565,7 +567,7 @@ export const MapComponent = () => {
       }
 
       // ── Static Analyzer mode: native layer events in StaticMapLayers handle it ──
-      if (isStaticMode) return;
+      if (isStaticMode || isSimulationMode) return;
 
       if (showContextPopup) {
         setShowContextPopup(false);
@@ -632,6 +634,7 @@ export const MapComponent = () => {
     },
     [
       isStaticMode,
+      isSimulationMode,
       getHeight,
       showInfoPopup,
       showContextPopup,
@@ -857,7 +860,9 @@ export const MapComponent = () => {
               ]
             : isStaticMode
               ? ['static-hex-hit', 'static-driver-circles']
-              : ['routes-line', 'routes-hit-target']
+              : isSimulationMode
+                ? ['sim-hex-hit', 'sim-driver-circles']
+                : ['routes-line', 'routes-hit-target']
         }
         mapStyle={resolvedMapStyle}
         style={{ width: '100%', height: '100vh' }}
@@ -877,6 +882,8 @@ export const MapComponent = () => {
         />
         {isStaticMode ? (
           <StaticMapLayers />
+        ) : isSimulationMode ? (
+          <SimulationMapLayers />
         ) : (
           <>
             <RouteLines />
@@ -1043,6 +1050,18 @@ export const MapComponent = () => {
           }
           onClick={() => handleNavigateToTab('analyzer')}
           data-testid="tab-analyzer-button"
+        />
+        <ToolButton
+          title="Simulation"
+          icon={
+            <Play
+              className={`w-6 h-6 ${
+                isSimulationMode ? 'text-indigo-400' : 'text-slate-300'
+              }`}
+            />
+          }
+          onClick={() => handleNavigateToTab('simulation')}
+          data-testid="tab-simulation-button"
         />
       </div>
     </>

@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { DirectionsControl } from './directions/directions';
 import { IsochronesControl } from './isochrones/isochrones';
 import { StaticAnalyzerPanel } from './driver-recommend/static-analyzer-panel';
+import { SimulationPanel } from './driver-recommend/simulation/simulation-panel';
 
 const TilesControl = lazy(() =>
   import('./tiles/tiles').then((module) => ({ default: module.TilesControl }))
@@ -43,6 +44,10 @@ const TAB_CONFIG = {
     title: 'Static Analyzer',
     description:
       'Analyze driver dispatch recommendations using H3 hex network and batch optimization',
+  },
+  simulation: {
+    title: 'Simulation',
+    description: 'Ride-hailing simulation and A/B testing dashboard',
   },
 } as const;
 
@@ -134,6 +139,13 @@ export const RoutePlanner = () => {
               >
                 Analyzer
               </TabsTrigger>
+              <TabsTrigger
+                value="simulation"
+                data-testid="simulation-tab-button"
+                className="data-[state=active]:bg-indigo-600 data-[state=active]:text-white"
+              >
+                Simulation
+              </TabsTrigger>
             </TabsList>
             <Button
               variant="ghost"
@@ -149,14 +161,16 @@ export const RoutePlanner = () => {
             </SheetDescription>
           </SheetHeader>
 
-          {activeTab !== 'tiles' && activeTab !== 'analyzer' && (
-            <div className="px-2 mb-1">
-              <ProfilePicker
-                loading={loading}
-                onProfileChange={handleProfileChange}
-              />
-            </div>
-          )}
+          {activeTab !== 'tiles' &&
+            activeTab !== 'analyzer' &&
+            activeTab !== 'simulation' && (
+              <div className="px-2 mb-1">
+                <ProfilePicker
+                  loading={loading}
+                  onProfileChange={handleProfileChange}
+                />
+              </div>
+            )}
 
           <TabsContent value="directions" className="flex flex-col gap-3 px-2">
             <DirectionsControl />
@@ -179,26 +193,34 @@ export const RoutePlanner = () => {
           >
             <StaticAnalyzerPanel />
           </TabsContent>
+          <TabsContent
+            value="simulation"
+            className="flex flex-col flex-1 overflow-hidden min-h-0 px-0"
+          >
+            <SimulationPanel />
+          </TabsContent>
 
-          {activeTab !== 'tiles' && activeTab !== 'analyzer' && (
-            <div className="flex p-2 text-sm">
-              {isLoadingLastUpdate && (
-                <span className="text-muted-foreground">
-                  Loading last update...
-                </span>
-              )}
-              {isErrorLastUpdate && (
-                <span className="text-destructive">
-                  Failed to load last update
-                </span>
-              )}
-              {lastUpdate && (
-                <span>
-                  Last Data Update: {format(lastUpdate, 'yyyy-MM-dd, HH:mm')}
-                </span>
-              )}
-            </div>
-          )}
+          {activeTab !== 'tiles' &&
+            activeTab !== 'analyzer' &&
+            activeTab !== 'simulation' && (
+              <div className="flex p-2 text-sm">
+                {isLoadingLastUpdate && (
+                  <span className="text-muted-foreground">
+                    Loading last update...
+                  </span>
+                )}
+                {isErrorLastUpdate && (
+                  <span className="text-destructive">
+                    Failed to load last update
+                  </span>
+                )}
+                {lastUpdate && (
+                  <span>
+                    Last Data Update: {format(lastUpdate, 'yyyy-MM-dd, HH:mm')}
+                  </span>
+                )}
+              </div>
+            )}
         </SheetContent>
       </Tabs>
     </Sheet>

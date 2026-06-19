@@ -40,6 +40,7 @@ export const VALID_TABS = [
   'isochrones',
   'tiles',
   'analyzer',
+  'simulation',
 ] as const;
 export type ValidTab = (typeof VALID_TABS)[number];
 
