@@ -372,13 +372,20 @@ function performSimulationStep(state: SimulationStore) {
         ? cfg.carSpeedKmPerTick
         : cfg.bikeSpeedKmPerTick;
 
-    if (driver.status === 'IN_TRIP' && driver.active_order_id) {
-      const order = state.orders.find(
-        (o: SimOrder) => o.order_id === driver.active_order_id
-      );
-      if (!order) {
+    if (driver.status === 'IN_TRIP') {
+      const order = driver.active_order_id
+        ? state.orders.find(
+            (o: SimOrder) => o.order_id === driver.active_order_id
+          )
+        : null;
+
+      if (!driver.active_order_id || !order) {
         driver.status = 'ONLINE';
         driver.active_order_id = undefined;
+        driver.passenger_picked_up = false;
+        driver.active_rec_hex_id = undefined;
+        driver.route = undefined;
+        driver.is_drifting = false;
         return;
       }
 
@@ -536,6 +543,7 @@ export const useSimulationStore = create<SimulationStore>()(
               const cohort = idx % 2 === 0 ? 'CONTROL' : 'TREATMENT';
               driver.cohort = cohort;
               driver.name = `${cohort === 'CONTROL' ? 'Ctrl' : 'Trmt'} - ${driver.name.replace(/^(Ctrl|Trmt) - /, '')}`;
+              driver.status = 'ONLINE';
             });
 
             state.orders = [];
