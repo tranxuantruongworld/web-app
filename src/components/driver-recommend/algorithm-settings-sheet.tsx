@@ -19,6 +19,7 @@ import type {
   RecommendationAlgorithm,
 } from '@/components/driver-recommend/algorithms/index';
 import { cn } from '@/lib/utils';
+import { ETA_REGISTRY } from './distance/eta-calculator';
 
 // ─── Config field renderers ────────────────────────────────────────────────────
 
@@ -217,6 +218,8 @@ export function AlgorithmSettingsSheet({
   const setActiveAlgorithm = useDriverStore((s) => s.setActiveAlgorithm);
   const updateAlgorithmConfig = useDriverStore((s) => s.updateAlgorithmConfig);
   const activeAlgorithm = useActiveAlgorithm();
+  const etaMethod = useDriverStore((s) => s.etaMethod);
+  const setEtaMethod = useDriverStore((s) => s.setEtaMethod);
 
   // Local draft config cho thuật toán đang active — chỉ apply khi user thay đổi
   const [draftConfig, setDraftConfig] = useState<AlgorithmConfig>(() => {
@@ -300,6 +303,31 @@ export function AlgorithmSettingsSheet({
               activeId={activeAlgorithmId}
               onSelect={handleSelectAlgorithm}
             />
+          </div>
+
+          <Separator />
+
+          {/* ── ETA Method Selection ── */}
+          <div className="space-y-3">
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+              Phương thức tính ETA
+            </p>
+            <div className="space-y-1.5">
+              <select
+                value={etaMethod}
+                onChange={(e) => setEtaMethod(e.target.value)}
+                className="w-full text-xs rounded-md border bg-background px-2.5 py-1.5 text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              >
+                {ETA_REGISTRY.map((algo) => (
+                  <option key={algo.id} value={algo.id}>
+                    {algo.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[10px] text-muted-foreground leading-normal">
+                {ETA_REGISTRY.find((a) => a.id === etaMethod)?.description}
+              </p>
+            </div>
           </div>
 
           <Separator />

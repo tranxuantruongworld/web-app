@@ -8,6 +8,7 @@ import { Separator } from '@/components/ui/separator';
 import { EligibleDriverCard } from './components/eligible-card';
 import { LLMStreamPanel } from './components/llm-stream';
 import type { HexRecommendation } from './algorithms/index';
+import { useResolvedEtas } from './distance/use-resolved-etas';
 
 interface HexRecommendationPanelProps {
   algorithm: RecommendationAlgorithm;
@@ -23,6 +24,8 @@ export function HexRecommendationPanel({
     () => algorithm.buildRecommendations(drivers, hexes),
     [algorithm, drivers, hexes]
   );
+
+  useResolvedEtas(recommendations);
 
   const {
     selectedRec,

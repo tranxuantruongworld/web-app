@@ -21,6 +21,8 @@ import type {
   HexRecommendation,
   AlgorithmConfig,
 } from './index';
+import { useDriverStore } from '@/stores/driver-store';
+import { getResolvedEta } from '../distance/eta-calculator';
 // NOTE: Do NOT import from './registry' — circular dependency.
 
 // ─── Factory ──────────────────────────────────────────────────────────────────
@@ -85,12 +87,21 @@ function buildRecommendations(
         scoreHex(curr, driver) > scoreHex(prev, driver) ? curr : prev,
       candidates[0]!
     );
+    const { etaMethod, etaCache } = useDriverStore.getState();
+    const eta_min = getResolvedEta(
+      driver.driver_id,
+      driver.coordinates,
+      best.hex_id,
+      etaMethod,
+      etaCache
+    );
+
     return [
       {
         driver,
         targetHex: best,
         score: Math.round(scoreHex(best, driver)),
-        eta_min: parseFloat((Math.random() * 6 + 2).toFixed(1)),
+        eta_min,
       },
     ];
   });

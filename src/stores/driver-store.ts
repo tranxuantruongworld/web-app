@@ -17,6 +17,8 @@ interface DriverState {
    */
   algorithmConfigs: Record<string, AlgorithmConfig>;
   staticDataset: StaticDataset;
+  etaMethod: string;
+  etaCache: Record<string, number>;
 }
 
 interface DriverActions {
@@ -27,6 +29,9 @@ interface DriverActions {
   updateAlgorithmConfig: (algorithmId: string, config: AlgorithmConfig) => void;
   setStaticDataset: (dataset: StaticDataset) => void;
   resetStaticDataset: () => void;
+  setEtaMethod: (method: string) => void;
+  updateEtaCache: (cache: Record<string, number>) => void;
+  clearEtaCache: () => void;
 }
 
 type DriverStore = DriverState & DriverActions;
@@ -40,6 +45,8 @@ export const useDriverStore = create<DriverStore>()(
         activeAlgorithmId: DEFAULT_ALGORITHM_ID,
         algorithmConfigs: {},
         staticDataset: generateMockDataset(),
+        etaMethod: 'haversine',
+        etaCache: {},
 
         toggleStaticMode: () =>
           set(
@@ -108,6 +115,34 @@ export const useDriverStore = create<DriverStore>()(
             undefined,
             'resetStaticDataset'
           ),
+
+        setEtaMethod: (method) =>
+          set(
+            (state) => {
+              state.etaMethod = method;
+              state.etaCache = {}; // reset cache khi đổi phương thức
+            },
+            undefined,
+            'setEtaMethod'
+          ),
+
+        updateEtaCache: (cache) =>
+          set(
+            (state) => {
+              state.etaCache = { ...state.etaCache, ...cache };
+            },
+            undefined,
+            'updateEtaCache'
+          ),
+
+        clearEtaCache: () =>
+          set(
+            (state) => {
+              state.etaCache = {};
+            },
+            undefined,
+            'clearEtaCache'
+          ),
       })),
       {
         name: 'driver-store',
@@ -115,6 +150,7 @@ export const useDriverStore = create<DriverStore>()(
         partialize: (state) => ({
           activeAlgorithmId: state.activeAlgorithmId,
           algorithmConfigs: state.algorithmConfigs,
+          etaMethod: state.etaMethod,
         }),
       }
     ),

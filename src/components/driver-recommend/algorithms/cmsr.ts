@@ -24,6 +24,8 @@ import type {
   HexRecommendation,
   AlgorithmConfig,
 } from './index';
+import { useDriverStore } from '@/stores/driver-store';
+import { getResolvedEta, getHexToHexEta } from '../distance/eta-calculator';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -68,9 +70,8 @@ function parseConfig(config: AlgorithmConfig): CMSRConfig {
  * Model: 3 mins per H3 ring + 2 mins base overhead (traffic, signals, etc.).
  */
 function getTravelTime(hex1: string, hex2: string): number {
-  const dist = h3.gridDistance(hex1, hex2);
-  if (dist === -1) return 15; // fallback for far/disconnected hexes
-  return dist * 3 + 2;
+  const { etaMethod, etaCache } = useDriverStore.getState();
+  return getHexToHexEta(hex1, hex2, etaMethod, etaCache);
 }
 
 // ─── Eligible Drivers ─────────────────────────────────────────────────────────
@@ -328,11 +329,20 @@ function buildRecommendations(
           Math.round(baseScore + familiarBonus - ringDist * 3)
         );
 
+        const { etaMethod, etaCache } = useDriverStore.getState();
+        const eta_min = getResolvedEta(
+          driver.driver_id,
+          driver.coordinates,
+          targetHexId,
+          etaMethod,
+          etaCache
+        );
+
         recommendations.push({
           driver,
           targetHex,
           score,
-          eta_min: parseFloat((ringDist * 2.5 + Math.random() * 2).toFixed(1)),
+          eta_min,
           // Custom field attached for buildReasonText
           route,
         } as CoordinatedHexRecommendation);
@@ -359,11 +369,20 @@ function buildRecommendations(
         Math.round(baseScore + familiarBonus - ringDist * 3)
       );
 
+      const { etaMethod, etaCache } = useDriverStore.getState();
+      const eta_min = getResolvedEta(
+        driver.driver_id,
+        driver.coordinates,
+        targetHexId,
+        etaMethod,
+        etaCache
+      );
+
       recommendations.push({
         driver,
         targetHex,
         score,
-        eta_min: parseFloat((ringDist * 2.5 + Math.random() * 2).toFixed(1)),
+        eta_min,
         route,
       } as CoordinatedHexRecommendation);
     }

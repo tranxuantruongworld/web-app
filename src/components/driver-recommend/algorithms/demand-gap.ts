@@ -16,6 +16,8 @@ import type {
   HexRecommendation,
   AlgorithmConfig,
 } from './index';
+import { useDriverStore } from '@/stores/driver-store';
+import { getResolvedEta } from '../distance/eta-calculator';
 
 interface DemandGapConfig {
   maxRing: number;
@@ -75,12 +77,21 @@ function buildRecommendations(
       candidates[0]!
     );
 
+    const { etaMethod, etaCache } = useDriverStore.getState();
+    const eta_min = getResolvedEta(
+      driver.driver_id,
+      driver.coordinates,
+      best.hex_id,
+      etaMethod,
+      etaCache
+    );
+
     return [
       {
         driver,
         targetHex: best,
         score: Math.round(scoreHex(best, driver)),
-        eta_min: parseFloat((Math.random() * 5 + 3).toFixed(1)),
+        eta_min,
       },
     ];
   });

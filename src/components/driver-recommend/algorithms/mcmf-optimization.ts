@@ -5,6 +5,8 @@ import type {
   HexRecommendation,
   AlgorithmConfig,
 } from './index';
+import { useDriverStore } from '@/stores/driver-store';
+import { getResolvedEta } from '../distance/eta-calculator';
 
 // ─── Flow Network Graph Implementation ───────────────────────────────────────
 class Edge {
@@ -222,19 +224,26 @@ function buildRecommendations(
         const driver = eligibleDrivers[i];
         if (!driver || !targetHex) continue;
 
-        const ringDist = h3.gridDistance(driver.current_hex, targetHex.hex_id);
-
         // Tính lại điểm số UI dựa trên logic cũ để hiển thị nhất quán
         const scoreUI = Math.round(
           targetHex.opportunity_score * 0.8 +
             (targetHex.demand_car - targetHex.supply_car) * 10
         );
 
+        const { etaMethod, etaCache } = useDriverStore.getState();
+        const eta_min = getResolvedEta(
+          driver.driver_id,
+          driver.coordinates,
+          targetHex.hex_id,
+          etaMethod,
+          etaCache
+        );
+
         recommendations.push({
           driver,
           targetHex,
           score: scoreUI,
-          eta_min: parseFloat((ringDist * 2.5 + Math.random() * 2).toFixed(1)), // Mock ETA hợp lý với khoảng cách
+          eta_min,
         });
       }
     }
